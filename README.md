@@ -2,9 +2,9 @@
 
 **Repository:** https://github.com/vianneyyyyyy/tornado-kdd
 
-Final project for **Programming for Data Science** (ESILV, Hugo ALATRISTA-SALAS).
+Final project for **Programming for Data Science** (ESILV, Walid KHERIJI).
 
-**Team:** Vianney ROBERT (team head) · Lavinia ZOLZETTICH · Simon LECLERCQ · Yohann BADUY
+**Team:** Vianney ROBERT · Lavinia ZOLZETTICH · Simon LECLERCQ · Yohann BADUY
 
 ![Dashboard](results/screenshots/dash_q1.png)
 

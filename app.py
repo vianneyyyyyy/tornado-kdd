@@ -3,13 +3,13 @@
 
 # # 🌪️ Tornado Alley in motion — a KDD analysis of 73 years of U.S. tornadoes (1950-2022)
 # 
-# **Programming for Data Science — Final project** · ESILV · Instructor: Hugo ALATRISTA-SALAS
+# **Programming for Data Science — Final project** · ESILV · Instructor: Walid KHERIJI
 # 
 # **Team members**
-# - Vianney ROBERT (team head)
-# - Lavinia ZOLZETTICH (team member)
-# - Simon LECLERCQ (team member)
-# - Yohann BADUY (team member)
+# - Vianney ROBERT
+# - Lavinia ZOLZETTICH
+# - Simon LECLERCQ
+# - Yohann BADUY
 # 
 # **GitHub repository:** https://github.com/vianneyyyyyy/tornado-kdd
 # 
@@ -92,7 +92,7 @@ warnings.filterwarnings("ignore")          # hide convergence warnings of statsm
 DATA_DIR = "data"                                  # folder containing the CSV files
 RESULTS_DIR = "results"                            # folder where figures / dashboard export are saved
 TORNADO_FILE = os.path.join(DATA_DIR, "tornados.csv.gz")   # gzip-compressed CSV (read directly by pandas)
-TEAM = ["Vianney ROBERT (team head)", "Lavinia ZOLZETTICH", "Simon LECLERCQ", "Yohann BADUY"]
+TEAM = ["Vianney ROBERT", "Lavinia ZOLZETTICH", "Simon LECLERCQ", "Yohann BADUY"]
 DATASET_NAME = "U.S. Tornadoes 1950-2022 — NOAA Storm Prediction Center"
 EARTH_RADIUS_KM = 6371.0                           # used to convert haversine distances (radians -> km)
 pio.renderers.default = os.environ.get("PLOTLY_RENDERER", "notebook_connected")  # interactive charts in Jupyter
