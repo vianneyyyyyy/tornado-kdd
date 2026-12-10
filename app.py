@@ -411,7 +411,7 @@ def plot_rules(rules):
 #    - **SARIMA(1,0,1)(1,1,1)₁₂** on `log(1 + count)`: the log stabilises the variance of outbreak months, and the seasonal difference (lag 12) captures the yearly cycle that peaks in spring.
 #    - **Holt-Winters** (additive seasonality, period 12) on `log(1 + count)`.
 #    - **Baseline**: *seasonal naïve* forecast, which repeats the last observed year (2019).
-# 4. **SARIMA** is refitted on 1995-2022 and forecasts **24 months (2023-2024)** with a **95 % confidence interval**. It is kept because its test error is almost the same as Holt-Winters', and its statistical model gives proper prediction intervals.
+# 4. **SARIMA** is refitted on 1995-2022 and forecasts **24 months (2023-2024)** with a **95 % confidence interval**. `forecast_by_region` repeats the same forecast for the Great Plains, the Southeast and the Midwest, so the dashboard can compare their seasonal profiles. It is kept because its test error is almost the same as Holt-Winters', and its statistical model gives proper prediction intervals.
 # 
 # **Indicators:**
 # 
@@ -514,6 +514,40 @@ def plot_month_hour_heatmap(df):
     fig = px.imshow(table.values, x=table.columns, y=months, color_continuous_scale="Inferno_r",
                     labels=dict(x="local hour (CST)", y="month", color="tornadoes"),
                     title="When do tornadoes touch down? (month × hour, 1950-2022)", aspect="auto")
+    return fig
+
+
+# Function that forecasts the monthly counts of each region (used by the region dropdown of the dashboard)
+# Input:  df (DataFrame) - feature-engineered data; regions (list of str) - "All U.S." or names of REGIONS
+#         horizon (int) - number of months to forecast
+# Output: dict {region: (observed monthly Series since 1995, future DataFrame from forecast_future)}
+def forecast_by_region(df, regions=("All U.S.", "Great Plains", "Southeast", "Midwest"), horizon=24):
+    out = {}
+    for reg in regions:
+        sub = df if reg == "All U.S." else df[df["region"] == reg]       # filter the tornadoes of the region
+        months = pd.date_range("1995-01-01", df["date"].max().to_period("M").to_timestamp(), freq="MS")
+        series = build_monthly_series(sub, start_year=1995).reindex(months, fill_value=0)  # same months for every region
+        out[reg] = (series, forecast_future(series, horizon=horizon))   # same SARIMA as for the whole country
+    return out
+
+
+# Function that plots the observed series and the SARIMA forecast of one region
+# Input:  series (Series) - observed monthly counts; future (DataFrame) - forecast; region (str) - label
+# Output: plotly Figure
+def plot_region_forecast(series, future, region):
+    recent = series[series.index >= "2012-01-01"]
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=recent.index, y=recent.values, name="Observed", line=dict(color="black")))
+    fig.add_trace(go.Scatter(x=list(future.index) + list(future.index[::-1]),
+                             y=list(future["upper_95"]) + list(future["lower_95"][::-1]),
+                             fill="toself", fillcolor="rgba(214,39,40,0.15)", line=dict(width=0), name="95 % interval"))
+    fig.add_trace(go.Scatter(x=future.index, y=future["forecast"], name="SARIMA forecast 2023-24",
+                             line=dict(color="#d62728", width=3)))
+    totals = " · ".join(f"{y}: {int(round(v))}" for y, v in future["forecast"].groupby(future.index.year).sum().items())
+    top = 1.3 * max(recent.max(), future["forecast"].max())                # keep the seasonal shape readable
+    fig.update_layout(title=f"{region}: monthly tornadoes since 2012 and SARIMA forecast (expected per year → {totals})",
+                      yaxis=dict(title="tornadoes / month", range=[0, top]),  # the 95 % band is clipped above the axis
+                      legend=dict(orientation="h", y=-0.25))
     return fig
 
 
@@ -644,8 +678,8 @@ def plot_centroid_shift(cent):
 # 
 # `build_dashboard` organises the results of the **four queries** in a Dash web app with tabs. The header shows the **team members and the dataset name**. Interactive controls:
 # - **Q1**: a dropdown to choose the indicator shown on the map, plus a decade slider.
-# - **Q2**: a slider for the minimum confidence of the rules.
-# - **Q3**: the forecast and the metrics table.
+# - **Q2**: a dropdown for the outcome (fatal, casualties, violent) and a slider for the minimum confidence of the rules.
+# - **Q3**: the forecast, the metrics table and a region dropdown (All U.S., Great Plains, Southeast, Midwest).
 # - **Q4**: a hotspot map with an EF filter and the decade-centroid trajectory.
 # 
 # `export_dashboard_html` writes a **static, self-contained HTML version** (`ROBERT_dashboard.html`, at the project root) that serves as evidence that the dashboard works, as required by the instructions.
@@ -704,12 +738,22 @@ def build_dashboard(results):
                 dcc.Graph(figure=results["fig_decade"]),
                 html.H4("Top 10 deadliest tornadoes (maximum query)"), to_datatable(results["deadliest"])]),
             dcc.Tab(label="Q2 · Frequent patterns", children=[
+                html.Label("Outcome (consequent of the rules):"),
+                dcc.Dropdown(id="q2-outcome", clearable=False, value="All",
+                             options=[{"label": "All outcomes", "value": "All"},
+                                      {"label": "Fatal (at least one death)", "value": "Fatal=Yes"},
+                                      {"label": "Casualties (injuries or deaths)", "value": "Casualties=Yes"},
+                                      {"label": "Violent tornado (EF4-5)", "value": "EF=Violent"}]),
                 html.Label("Minimum confidence of the rules:"),
-                dcc.Slider(id="q2-conf", min=0.1, max=0.9, step=0.05, value=0.2),
+                dcc.Slider(id="q2-conf", min=0.05, max=0.9, step=0.05, value=0.1),
                 dcc.Graph(id="q2-scatter"), html.Div(id="q2-table")]),
             dcc.Tab(label="Q3 · Forecasting (temporal)", children=[
+                html.Label("Region forecast:"),
+                dcc.Dropdown(id="q3-region", clearable=False, value="All U.S.",
+                             options=[{"label": r, "value": r} for r in results["region_forecasts"]]),
+                dcc.Graph(id="q3-region-graph"),
+                html.H4("Model evaluation on the test period (2020-2022)"), to_datatable(results["forecast_metrics"]),
                 dcc.Graph(figure=results["fig_forecast"]),
-                html.H4("Test-period metrics (2020-2022)"), to_datatable(results["forecast_metrics"]),
                 dcc.Graph(figure=results["fig_heatmap"]), dcc.Graph(figure=results["fig_decomposition"])]),
             dcc.Tab(label="Q4 · Spatial clustering", children=[
                 html.Label("EF ratings shown:"),
@@ -729,10 +773,18 @@ def build_dashboard(results):
         sub = df[df["decade"].between(decades[0], decades[1])]
         return plot_state_choropleth(query_state_statistics(sub, results["external"]), metric)
 
-    @app.callback(Output("q2-scatter", "figure"), Output("q2-table", "children"), Input("q2-conf", "value"))
-    def update_q2(min_conf):                                 # filter rules by confidence
+    @app.callback(Output("q2-scatter", "figure"), Output("q2-table", "children"),
+                  Input("q2-outcome", "value"), Input("q2-conf", "value"))
+    def update_q2(outcome, min_conf):                        # filter rules by outcome and confidence
         r = rules[rules["confidence"] >= min_conf]
+        if outcome != "All":
+            r = r[r["consequent"] == outcome]
         return plot_rules(r), to_datatable(r.head(15), page_size=15)
+
+    @app.callback(Output("q3-region-graph", "figure"), Input("q3-region", "value"))
+    def update_q3(region):                                   # show the precomputed forecast of one region
+        series, future = results["region_forecasts"][region]
+        return plot_region_forecast(series, future, region)
 
     @app.callback(Output("q4-map", "figure"), Input("q4-ef", "value"))
     def update_q4(efs):                                      # filter hotspot map by EF rating
@@ -863,6 +915,7 @@ def main(launch_dashboard=True):
     evaluation = evaluate_forecasts(series, test_start="2020-01-01")
     R["forecast_metrics"] = evaluation["metrics"]
     R["future"] = forecast_future(series, horizon=24)
+    R["region_forecasts"] = forecast_by_region(df, horizon=24)
     R["fig_forecast"] = plot_forecast(series, evaluation, R["future"])
     R["fig_heatmap"] = plot_month_hour_heatmap(df)
     print("QUERY 3 — test metrics (2020-2022)")
